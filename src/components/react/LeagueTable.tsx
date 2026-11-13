@@ -21,6 +21,10 @@ interface StandingRow {
   total_wins: number;
   total_losses: number;
   total_points: number;
+  // Colunas da regra de descarte (podem não existir se a migration ainda não rodou).
+  counted_rounds?: number | null;
+  raw_points?: number;
+  dropped_rounds?: number;
 }
 
 interface RoundResultRow {
@@ -278,6 +282,7 @@ export default function LeagueTable() {
   if (seasons.length === 0) return <p className="text-white/50">Nenhuma liga cadastrada ainda.</p>;
 
   const selectedSeason = seasons.find((s) => s.id === selectedSeasonId);
+  const countedRounds = standings[0]?.counted_rounds ?? null;
   const etapaLabel = tab === 'standings' ? 'Geral' : `Rodada ${tab}`;
   const exportRows: ExportRow[] =
     tab === 'standings'
@@ -350,13 +355,20 @@ export default function LeagueTable() {
       {loadingSeasonData ? (
         <p className="text-white/50">Carregando...</p>
       ) : tab === 'standings' ? (
-        <StandingsTable rows={standings} />
+        <StandingsTable rows={standings} showDrops={countedRounds != null} />
       ) : (
         <RoundTable rows={roundResults[tab] ?? []} />
       )}
 
       <p className="mt-3 text-xs text-white/40">
         Pontuação: 3 pontos por vitória + 1 ponto de participação na rodada.
+        {countedRounds != null && (
+          <>
+            {' '}
+            Na classificação só contam as {countedRounds} melhores rodadas de cada jogador — quem jogou
+            mais que isso tem os piores resultados descartados.
+          </>
+        )}
       </p>
 
       <div style={{ position: 'fixed', top: -10000, left: -10000, pointerEvents: 'none' }} aria-hidden="true">
@@ -372,13 +384,13 @@ export default function LeagueTable() {
   );
 }
 
-function StandingsTable({ rows }: { rows: StandingRow[] }) {
+function StandingsTable({ rows, showDrops }: { rows: StandingRow[]; showDrops: boolean }) {
   if (rows.length === 0)
     return <p className="text-white/50">Nenhuma rodada lançada ainda nesta temporada.</p>;
 
   return (
     <div className="overflow-x-auto rounded-lg border border-prank-border">
-      <table className="w-full min-w-[480px] text-left text-sm">
+      <table className="w-full min-w-[540px] text-left text-sm">
         <thead className="bg-prank-surface-2 text-xs uppercase tracking-wide text-white/50">
           <tr>
             <th className="px-4 py-3">#</th>
@@ -387,6 +399,11 @@ function StandingsTable({ rows }: { rows: StandingRow[] }) {
             <th className="px-4 py-3 text-center">V</th>
             <th className="px-4 py-3 text-center">D</th>
             <th className="px-4 py-3 text-center">Rodadas</th>
+            {showDrops && (
+              <th className="px-4 py-3 text-center" title="Pontos de todas as rodadas, sem descarte">
+                Bruto
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -399,7 +416,17 @@ function StandingsTable({ rows }: { rows: StandingRow[] }) {
               </td>
               <td className="px-4 py-3 text-center text-emerald-400">{row.total_wins}</td>
               <td className="px-4 py-3 text-center text-red-400">{row.total_losses}</td>
-              <td className="px-4 py-3 text-center text-white/70">{row.rounds_played}</td>
+              <td className="px-4 py-3 text-center text-white/70">
+                {row.rounds_played}
+                {showDrops && (row.dropped_rounds ?? 0) > 0 && (
+                  <span className="ml-1 text-xs text-white/40" title="Rodadas descartadas">
+                    (−{row.dropped_rounds})
+                  </span>
+                )}
+              </td>
+              {showDrops && (
+                <td className="px-4 py-3 text-center text-white/40">{row.raw_points ?? row.total_points}</td>
+              )}
             </tr>
           ))}
         </tbody>
