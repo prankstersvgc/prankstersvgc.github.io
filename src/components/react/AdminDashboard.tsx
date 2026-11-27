@@ -96,7 +96,14 @@ interface Season {
   id: string;
   name: string;
   total_rounds: number;
+  // null = sem descarte (todas as rodadas contam)
+  counted_rounds: number | null;
   is_active: boolean;
+}
+
+function describeCounting(s: Season) {
+  if (s.counted_rounds == null || s.counted_rounds >= s.total_rounds) return 'sem descarte';
+  return `valem as ${s.counted_rounds} melhores`;
 }
 
 interface Round {
@@ -153,6 +160,7 @@ function LeagueRoundPanel() {
   const [activeSeason, setActiveSeason] = useState<Season | null>(null);
   const [seasonName, setSeasonName] = useState('');
   const [seasonRounds, setSeasonRounds] = useState(8);
+  const [seasonCounted, setSeasonCounted] = useState(6);
   const [seasonError, setSeasonError] = useState<string | null>(null);
 
   const [rounds, setRounds] = useState<Round[]>([]);
@@ -223,17 +231,28 @@ function LeagueRoundPanel() {
   async function createSeason(e: FormEvent) {
     e.preventDefault();
     setSeasonError(null);
+    if (seasonCounted < 1 || seasonCounted > seasonRounds) {
+      setSeasonError('A quantidade de melhores resultados precisa estar entre 1 e o nº de rodadas.');
+      return;
+    }
     // garante que só existe uma temporada ativa por vez
     await supabase.from('league_seasons').update({ is_active: false }).eq('is_active', true);
     const { error: err } = await supabase
       .from('league_seasons')
-      .insert({ name: seasonName, total_rounds: seasonRounds, is_active: true });
+      .insert({
+        name: seasonName,
+        total_rounds: seasonRounds,
+        // se todas as rodadas contam, grava null (= sem descarte)
+        counted_rounds: seasonCounted < seasonRounds ? seasonCounted : null,
+        is_active: true,
+      });
     if (err) {
       setSeasonError(err.message);
       return;
     }
     setSeasonName('');
     setSeasonRounds(8);
+    setSeasonCounted(6);
     setSelectedRound(null);
     setRoundEntries([]);
     const active = await loadSeasons();
@@ -401,7 +420,8 @@ function LeagueRoundPanel() {
             {activeSeason ? (
               <p className="text-sm text-white/60">
                 Ativa: <span className="text-prank-gold">{activeSeason.name}</span> ·{' '}
-                {rounds.length} de {activeSeason.total_rounds} rodadas lançadas
+                {rounds.length} de {activeSeason.total_rounds} rodadas lançadas ·{' '}
+                {describeCounting(activeSeason)}
               </p>
             ) : (
               <p className="text-sm text-white/60">Nenhuma temporada ativa no momento.</p>
@@ -433,13 +453,37 @@ function LeagueRoundPanel() {
                 min={1}
                 required
                 value={seasonRounds}
-                onChange={(e) => setSeasonRounds(Number(e.target.value))}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  setSeasonRounds(n);
+                  // não deixa "melhores resultados" passar do nº de rodadas
+                  if (n > 0 && seasonCounted > n) setSeasonCounted(n);
+                }}
+                className={inputClass}
+              />
+            </div>
+            <div className="w-40">
+              <label className={labelClass}>Melhores resultados</label>
+              <input
+                type="number"
+                min={1}
+                max={seasonRounds}
+                required
+                value={seasonCounted}
+                onChange={(e) => setSeasonCounted(Number(e.target.value))}
                 className={inputClass}
               />
             </div>
             <button type="submit" className={buttonClass}>
               Iniciar temporada
             </button>
+            <p className="w-full text-xs text-white/40">
+              {seasonCounted >= seasonRounds
+                ? 'Todas as rodadas contam — nenhum resultado é descartado.'
+                : `Valem os ${seasonCounted} melhores resultados de cada jogador — até ${
+                    seasonRounds - seasonCounted
+                  } rodada(s) descartada(s).`}
+            </p>
           </form>
         )}
         {seasonError && <p className="mt-2 text-sm text-red-400">{seasonError}</p>}
@@ -452,7 +496,7 @@ function LeagueRoundPanel() {
             <ul className="mt-2 flex flex-col gap-1 text-sm text-white/60">
               {seasons.map((s) => (
                 <li key={s.id}>
-                  {s.name} — {s.total_rounds} rodadas {s.is_active ? '(ativa)' : '(encerrada)'}
+                  {s.name} — {s.total_rounds} rodadas, {describeCounting(s)} {s.is_active ? '(ativa)' : '(encerrada)'}
                 </li>
               ))}
             </ul>
