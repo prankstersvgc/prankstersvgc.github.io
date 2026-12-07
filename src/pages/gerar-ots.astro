@@ -1,0 +1,12 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import TeamSheetGenerator from '../components/react/TeamSheetGenerator';
+---
+
+<BaseLayout title="Gerar OTS" description="Gere a Open Team Sheet (OTS) e a Closed Team Sheet (CTS) do seu time em PDF.">
+  <h1 class="font-display mb-2 text-3xl font-bold">Gerar OTS / CTS</h1>
+  <p class="mb-6 text-white/50">
+    Importe seu time e baixe as team sheets em PDF, prontas para imprimir.
+  </p>
+  <TeamSheetGenerator client:only="react" />
+</BaseLayout>
