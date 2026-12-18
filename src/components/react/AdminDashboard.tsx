@@ -162,6 +162,8 @@ function LeagueRoundPanel() {
   const [seasonRounds, setSeasonRounds] = useState(8);
   const [seasonCounted, setSeasonCounted] = useState(6);
   const [seasonError, setSeasonError] = useState<string | null>(null);
+  const [editCounted, setEditCounted] = useState(0);
+  const [countedMsg, setCountedMsg] = useState<string | null>(null);
 
   const [rounds, setRounds] = useState<Round[]>([]);
   const [selectedRound, setSelectedRound] = useState<Round | null>(null);
@@ -186,6 +188,7 @@ function LeagueRoundPanel() {
     setSeasons(list);
     const active = list.find((s) => s.is_active) ?? null;
     setActiveSeason(active);
+    if (active) setEditCounted(active.counted_rounds ?? active.total_rounds);
     return active;
   }
 
@@ -260,6 +263,27 @@ function LeagueRoundPanel() {
       loadRounds(active.id);
       loadSeasonRoster(active.id);
     }
+  }
+
+  async function updateCounted(e: FormEvent) {
+    e.preventDefault();
+    if (!activeSeason) return;
+    setCountedMsg(null);
+    setSeasonError(null);
+    if (editCounted < 1 || editCounted > activeSeason.total_rounds) {
+      setSeasonError('A quantidade de melhores resultados precisa estar entre 1 e o nº de rodadas.');
+      return;
+    }
+    const { error: err } = await supabase
+      .from('league_seasons')
+      .update({ counted_rounds: editCounted < activeSeason.total_rounds ? editCounted : null })
+      .eq('id', activeSeason.id);
+    if (err) {
+      setSeasonError(err.message);
+      return;
+    }
+    await loadSeasons();
+    setCountedMsg('Regra de descarte atualizada.');
   }
 
   async function endSeason() {
@@ -433,6 +457,41 @@ function LeagueRoundPanel() {
             </button>
           )}
         </div>
+
+        {activeSeason && (
+          <form onSubmit={updateCounted} className="mt-4 flex flex-wrap items-end gap-3">
+            <div className="w-40">
+              <label className={labelClass}>Melhores resultados</label>
+              <input
+                type="number"
+                min={1}
+                max={activeSeason.total_rounds}
+                required
+                value={editCounted}
+                onChange={(e) => {
+                  setEditCounted(Number(e.target.value));
+                  setCountedMsg(null);
+                }}
+                className={inputClass}
+              />
+            </div>
+            <button
+              type="submit"
+              className={buttonClass}
+              disabled={editCounted === (activeSeason.counted_rounds ?? activeSeason.total_rounds)}
+            >
+              Salvar regra
+            </button>
+            <p className="w-full text-xs text-white/40">
+              {editCounted >= activeSeason.total_rounds
+                ? 'Todas as rodadas contam — nenhum resultado é descartado.'
+                : `Valem os ${editCounted} melhores resultados de cada jogador — até ${
+                    activeSeason.total_rounds - editCounted
+                  } rodada(s) descartada(s).`}
+              {countedMsg && <span className="ml-2 text-green-400">{countedMsg}</span>}
+            </p>
+          </form>
+        )}
 
         {!activeSeason && (
           <form onSubmit={createSeason} className="mt-4 flex flex-wrap items-end gap-3">
